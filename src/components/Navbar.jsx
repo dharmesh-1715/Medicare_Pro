@@ -38,8 +38,12 @@ export default function Navbar() {
 
                 {/* User info pill */}
                 <div className="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                  <div className="w-7 h-7 bg-gradient-to-br from-primary-500 to-teal-500 rounded-lg flex items-center justify-center">
-                    <User className="w-4 h-4 text-white" />
+                  <div className="w-7 h-7 bg-gradient-to-br from-primary-500 to-teal-500 rounded-lg flex items-center justify-center overflow-hidden">
+                    {currentUser.profile_image_url ? (
+                      <img src={currentUser.profile_image_url} alt={currentUser.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-4 h-4 text-white" />
+                    )}
                   </div>
                   <div className="flex flex-col leading-none">
                     <span className="text-xs font-semibold text-slate-700">{currentUser.name.split(' ')[0]}</span>

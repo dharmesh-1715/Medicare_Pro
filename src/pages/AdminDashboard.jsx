@@ -26,47 +26,84 @@ function StatCard({ icon: Icon, label, value, color, sub }) {
 // ────────── Add Doctor Modal ──────────
 function AddDoctorModal({ onClose }) {
   const { addDoctor } = useApp();
-  const [form, setForm] = useState({ name: '', specialization: '', experience: '', email: '', avatar: '' });
+  const [form, setForm] = useState({
+    name: '', specialization: '', experience: '', email: '', password: '',
+    clinic_address: '', city: '', state: '', postal_code: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
   const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    addDoctor({ ...form, avatar: form.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() });
-    onClose();
+    setLoading(true);
+    setError('');
+    try {
+      await addDoctor({ ...form, role: 'doctor' });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Failed to add doctor');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label className="label">Full Name (include "Dr." prefix)</label>
-        <input name="name" className="input" placeholder="Dr. Jane Smith" value={form.name} onChange={handleChange} required />
-      </div>
-      <div>
-        <label className="label">Specialization</label>
-        <select name="specialization" className="input" value={form.specialization} onChange={handleChange} required>
-          <option value="">Select specialization</option>
-          <option>Cardiologist</option>
-          <option>Neurologist</option>
-          <option>Dermatologist</option>
-          <option>Orthopedic Surgeon</option>
-          <option>General Physician</option>
-          <option>Pediatrician</option>
-          <option>Psychiatrist</option>
-          <option>Radiologist</option>
-        </select>
-      </div>
+      {error && <div className="p-3 text-xs text-rose-700 bg-rose-50 rounded-xl">⚠️ {error}</div>}
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">Experience</label>
-          <input name="experience" className="input" placeholder="10 years" value={form.experience} onChange={handleChange} required />
+          <label className="label">Full Name</label>
+          <input name="name" className="input" placeholder="Dr. Jane Smith" value={form.name} onChange={handleChange} required />
         </div>
         <div>
           <label className="label">Email</label>
           <input name="email" type="email" className="input" placeholder="dr@medicarepro.in" value={form.email} onChange={handleChange} required />
         </div>
       </div>
-      <button type="submit" className="btn-primary w-full justify-center py-3">
-        <Plus className="w-4 h-4" /> Add Doctor
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label">Specialization</label>
+          <select name="specialization" className="input" value={form.specialization} onChange={handleChange} required>
+            <option value="">Select specialization</option>
+            <option>Cardiologist</option>
+            <option>Neurologist</option>
+            <option>Dermatologist</option>
+            <option>Orthopedic Surgeon</option>
+            <option>General Physician</option>
+            <option>Pediatrician</option>
+          </select>
+        </div>
+        <div>
+          <label className="label">Experience</label>
+          <input name="experience" className="input" placeholder="10 years" value={form.experience} onChange={handleChange} required />
+        </div>
+      </div>
+      <div>
+        <label className="label">Clinic Address</label>
+        <input name="clinic_address" className="input" placeholder="123 Main St" value={form.clinic_address} onChange={handleChange} required />
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div>
+          <label className="label">City</label>
+          <input name="city" className="input" placeholder="Mumbai" value={form.city} onChange={handleChange} required />
+        </div>
+        <div>
+          <label className="label">State</label>
+          <input name="state" className="input" placeholder="MH" value={form.state} onChange={handleChange} required />
+        </div>
+        <div>
+          <label className="label">ZIP</label>
+          <input name="postal_code" className="input" placeholder="400001" value={form.postal_code} onChange={handleChange} required />
+        </div>
+      </div>
+      <div>
+        <label className="label">Temporary Password</label>
+        <input name="password" type="password" className="input" placeholder="••••••••" value={form.password} onChange={handleChange} required />
+      </div>
+      <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3">
+        {loading ? 'Saving...' : <><Plus className="w-4 h-4" /> Add Doctor</>}
       </button>
     </form>
   );
@@ -75,41 +112,80 @@ function AddDoctorModal({ onClose }) {
 // ────────── Add Patient Modal ──────────
 function AddPatientModal({ onClose }) {
   const { addPatient } = useApp();
-  const [form, setForm] = useState({ name: '', email: '', phone: '', age: '', condition: '' });
+  const [form, setForm] = useState({
+    name: '', email: '', phone: '', age: '',
+    home_address: '', city: '', state: '', postal_code: '', password: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
   const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    addPatient(form);
-    onClose();
+    setLoading(true);
+    setError('');
+    try {
+      await addPatient({
+        ...form,
+        age: parseInt(form.age, 10),
+        role: 'patient'
+      });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Failed to add patient');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label className="label">Full Name</label>
-        <input name="name" className="input" placeholder="John Doe" value={form.name} onChange={handleChange} required />
-      </div>
+      {error && <div className="p-3 text-xs text-rose-700 bg-rose-50 rounded-xl">⚠️ {error}</div>}
       <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label">Full Name</label>
+          <input name="name" className="input" placeholder="John Doe" value={form.name} onChange={handleChange} required />
+        </div>
         <div>
           <label className="label">Email</label>
           <input name="email" type="email" className="input" placeholder="patient@example.com" value={form.email} onChange={handleChange} required />
         </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label">Phone</label>
-          <input name="phone" className="input" placeholder="+1 555-0000" value={form.phone} onChange={handleChange} />
+          <input name="phone" className="input" placeholder="+1 555-0000" value={form.phone} onChange={handleChange} required />
         </div>
         <div>
           <label className="label">Age</label>
           <input name="age" type="number" className="input" placeholder="35" value={form.age} onChange={handleChange} required />
         </div>
+      </div>
+      <div>
+        <label className="label">Home Address</label>
+        <input name="home_address" className="input" placeholder="123 Main St" value={form.home_address} onChange={handleChange} required />
+      </div>
+      <div className="grid grid-cols-3 gap-3">
         <div>
-          <label className="label">Condition</label>
-          <input name="condition" className="input" placeholder="Hypertension" value={form.condition} onChange={handleChange} />
+          <label className="label">City</label>
+          <input name="city" className="input" placeholder="Mumbai" value={form.city} onChange={handleChange} required />
+        </div>
+        <div>
+          <label className="label">State</label>
+          <input name="state" className="input" placeholder="MH" value={form.state} onChange={handleChange} required />
+        </div>
+        <div>
+          <label className="label">ZIP</label>
+          <input name="postal_code" className="input" placeholder="400001" value={form.postal_code} onChange={handleChange} required />
         </div>
       </div>
-      <button type="submit" className="btn-primary w-full justify-center py-3">
-        <Plus className="w-4 h-4" /> Add Patient
+      <div>
+        <label className="label">Temporary Password</label>
+        <input name="password" type="password" className="input" placeholder="••••••••" value={form.password} onChange={handleChange} required />
+      </div>
+      <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3">
+        {loading ? 'Saving...' : <><Plus className="w-4 h-4" /> Add Patient</>}
       </button>
     </form>
   );

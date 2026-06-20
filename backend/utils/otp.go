@@ -1,0 +1,18 @@
+package utils
+
+import (
+	"crypto/rand"
+	"fmt"
+	"math/big"
+)
+
+// GenerateOTP creates a cryptographically secure 6-digit numeric OTP string.
+func GenerateOTP() (string, error) {
+	max := big.NewInt(999999)
+	n, err := rand.Int(rand.Reader, max)
+	if err != nil {
+		return "", err
+	}
+	// Zero-pad to ensure exactly 6 digits
+	return fmt.Sprintf("%06d", n.Int64()), nil
+}

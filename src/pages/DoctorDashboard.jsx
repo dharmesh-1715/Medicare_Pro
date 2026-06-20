@@ -4,18 +4,182 @@ import Modal from '../components/Modal';
 import ChatbotWidget from '../components/ChatbotWidget';
 import {
   Stethoscope, CheckCircle, XCircle, Users, Plus, Trash2,
-  Clock, Calendar, AlertCircle, User, Activity
+  Clock, Calendar, AlertCircle, User, Activity, Edit3, Link
 } from 'lucide-react';
+
+// ────────── Allocate Nurse Modal ──────────
+function AllocateNurseModal({ patientId, patientName, onClose }) {
+  const { nurses, allocateNurse } = useApp();
+  const [selectedNurse, setSelectedNurse] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await allocateNurse(patientId, selectedNurse ? parseInt(selectedNurse, 10) : null);
+      onClose();
+    } catch (err) {
+      alert("Failed to allocate nurse");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <p className="text-sm text-slate-500 mb-2">Assign a nurse to <strong>{patientName}</strong></p>
+      <div>
+        <label className="label">Select Caregiver</label>
+        <select className="input" value={selectedNurse} onChange={e => setSelectedNurse(e.target.value)}>
+          <option value="">-- No Nurse Assigned --</option>
+          {nurses.map(n => (
+            <option key={n.id} value={n.id}>{n.name} ({n.status})</option>
+          ))}
+        </select>
+      </div>
+      <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3">
+        {loading ? 'Saving...' : 'Confirm Allocation'}
+      </button>
+    </form>
+  );
+}
+
+// ────────── Edit Nurse Modal ──────────
+function EditNurseModal({ nurse, onClose }) {
+  const { updateNurse } = useApp();
+  const [form, setForm] = useState({ 
+    name: nurse.name, shift: nurse.shift, ward: nurse.ward, email: nurse.email, phone: nurse.phone, status: nurse.status 
+  });
+  const [loading, setLoading] = useState(false);
+
+  const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await updateNurse(nurse.id, form);
+      onClose();
+    } catch (err) {
+      alert("Failed to update nurse");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid grid-cols-2 gap-4">
+        <div className="col-span-2">
+          <label className="label">Full Name</label>
+          <input name="name" className="input" value={form.name} onChange={handleChange} required />
+        </div>
+        <div>
+          <label className="label">Shift</label>
+          <select name="shift" className="input" value={form.shift} onChange={handleChange} required>
+            <option>Morning (7am–3pm)</option>
+            <option>Afternoon (3pm–11pm)</option>
+            <option>Night (11pm–7am)</option>
+          </select>
+        </div>
+        <div>
+          <label className="label">Ward / Department</label>
+          <input name="ward" className="input" value={form.ward} onChange={handleChange} required />
+        </div>
+        <div>
+          <label className="label">Email</label>
+          <input name="email" type="email" className="input" value={form.email} onChange={handleChange} />
+        </div>
+        <div>
+          <label className="label">Phone</label>
+          <input name="phone" className="input" value={form.phone} onChange={handleChange} />
+        </div>
+        <div className="col-span-2">
+          <label className="label">Status</label>
+          <div className="flex gap-3">
+            {['On Duty', 'Off Duty'].map(s => (
+              <button key={s} type="button"
+                onClick={() => setForm(f => ({ ...f, status: s }))}
+                className={`flex-1 py-2.5 rounded-xl border text-sm font-semibold transition-all ${form.status === s ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'}`}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3 mt-2">
+        {loading ? 'Saving...' : 'Save Changes'}
+      </button>
+    </form>
+  );
+}
+
+// ────────── Edit Doctor Profile Modal ──────────
+function EditDoctorProfileModal({ doctor, onClose }) {
+  const { updateDoctorProfile } = useApp();
+  const [form, setForm] = useState({
+    name: doctor.name || '',
+    profile_image_url: doctor.profile_image_url || '',
+    specialization: doctor.specialization || '',
+    experience: doctor.experience || '',
+    clinic_address: doctor.clinic_address || '',
+    city: '', state: '', postal_code: ''
+  });
+  const [loading, setLoading] = useState(false);
+
+  const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await updateDoctorProfile(form);
+      onClose();
+    } catch (err) {
+      alert("Failed to update profile");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div><label className="label">Full Name</label><input name="name" className="input" value={form.name} onChange={handleChange} required /></div>
+      <div><label className="label">Profile Image URL</label><input name="profile_image_url" className="input" placeholder="https://example.com/avatar.png" value={form.profile_image_url} onChange={handleChange} /></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label">Specialization</label>
+          <select name="specialization" className="input" value={form.specialization} onChange={handleChange} required>
+            <option>Cardiologist</option><option>Neurologist</option><option>Dermatologist</option>
+            <option>Orthopedic Surgeon</option><option>General Physician</option><option>Pediatrician</option>
+          </select>
+        </div>
+        <div><label className="label">Experience</label><input name="experience" className="input" value={form.experience} onChange={handleChange} required /></div>
+      </div>
+      <div><label className="label">Clinic Address</label><input name="clinic_address" className="input" value={form.clinic_address} onChange={handleChange} required /></div>
+      <div className="grid grid-cols-3 gap-3">
+        <div><label className="label">City</label><input name="city" className="input" value={form.city} onChange={handleChange} required /></div>
+        <div><label className="label">State</label><input name="state" className="input" value={form.state} onChange={handleChange} required /></div>
+        <div><label className="label">ZIP</label><input name="postal_code" className="input" value={form.postal_code} onChange={handleChange} required /></div>
+      </div>
+      <button type="submit" disabled={loading} className="btn-primary w-full justify-center">{loading ? 'Saving...' : 'Save Profile'}</button>
+    </form>
+  );
+}
+
 
 // ────────── Appointment Queue ──────────
 function AppointmentQueue() {
-  const { appointments, updateAppointmentStatus, currentUser, doctors, patients } = useApp();
+  const { appointments, updateAppointmentStatus, currentUser } = useApp();
+  const [viewAll, setViewAll] = useState(false);
+  const [allocatingNurse, setAllocatingNurse] = useState(null); // {patientId, patientName}
 
-  // Show appointments for this doctor
   const doctorAppts = appointments.filter(a => a.doctorId === currentUser.id);
-
   const pendingCount = doctorAppts.filter(a => a.status === 'Pending').length;
   const approvedCount = doctorAppts.filter(a => a.status === 'Approved').length;
+  
+  const displayedAppts = viewAll ? doctorAppts : doctorAppts.slice(0, 4);
 
   return (
     <section className="mb-8">
@@ -47,7 +211,7 @@ function AppointmentQueue() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50 bg-white">
-              {doctorAppts.map(appt => (
+              {displayedAppts.map(appt => (
                 <tr key={appt.id} className="hover:bg-slate-50 transition-colors">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
@@ -71,30 +235,47 @@ function AppointmentQueue() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {appt.status === 'Pending' ? (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => updateAppointmentStatus(appt.id, 'Approved')}
-                          className="btn-success"
-                        >
-                          <CheckCircle className="w-3.5 h-3.5" /> Approve
+                    <div className="flex gap-2 items-center">
+                      {appt.status === 'Pending' && (
+                        <>
+                          <button onClick={() => updateAppointmentStatus(appt.id, 'Approved')} className="btn-success">
+                            <CheckCircle className="w-3.5 h-3.5" /> Approve
+                          </button>
+                          <button onClick={() => updateAppointmentStatus(appt.id, 'Declined')} className="btn-danger">
+                            <XCircle className="w-3.5 h-3.5" /> Decline
+                          </button>
+                        </>
+                      )}
+                      {appt.status === 'Approved' && (
+                        <button onClick={() => setAllocatingNurse({patientId: appt.patientId, patientName: appt.patientName})} className="btn-secondary py-1.5 px-2.5 text-xs">
+                          <Link className="w-3.5 h-3.5" /> Assign Nurse
                         </button>
-                        <button
-                          onClick={() => updateAppointmentStatus(appt.id, 'Declined')}
-                          className="btn-danger"
-                        >
-                          <XCircle className="w-3.5 h-3.5" /> Decline
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          
+          {doctorAppts.length > 4 && (
+            <div className="p-3 bg-slate-50 border-t border-slate-100 text-center">
+              <button onClick={() => setViewAll(!viewAll)} className="text-sm font-semibold text-primary-600 hover:underline">
+                {viewAll ? 'Show Less' : `View All ${doctorAppts.length} Appointments`}
+              </button>
+            </div>
+          )}
         </div>
+      )}
+
+      {allocatingNurse && (
+        <Modal title="Allocate Nurse" onClose={() => setAllocatingNurse(null)}>
+          <AllocateNurseModal 
+            patientId={allocatingNurse.patientId} 
+            patientName={allocatingNurse.patientName} 
+            onClose={() => setAllocatingNurse(null)} 
+          />
+        </Modal>
       )}
     </section>
   );
@@ -102,7 +283,7 @@ function AppointmentQueue() {
 
 // ────────── Add Nurse Modal ──────────
 function AddNurseModal({ onClose, onAdd }) {
-  const [form, setForm] = useState({ name: '', shift: '', ward: '', email: '', phone: '', status: 'On Duty' });
+  const [form, setForm] = useState({ name: '', shift: 'Morning (7am–3pm)', ward: '', email: '', phone: '', status: 'On Duty' });
   const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
 
   const handleSubmit = (e) => {
@@ -121,7 +302,6 @@ function AddNurseModal({ onClose, onAdd }) {
         <div>
           <label className="label">Shift</label>
           <select name="shift" className="input" value={form.shift} onChange={handleChange} required>
-            <option value="">Select shift</option>
             <option>Morning (7am–3pm)</option>
             <option>Afternoon (3pm–11pm)</option>
             <option>Night (11pm–7am)</option>
@@ -163,6 +343,7 @@ function AddNurseModal({ onClose, onAdd }) {
 function NurseManagement() {
   const { nurses, addNurse, removeNurse } = useApp();
   const [showAdd, setShowAdd] = useState(false);
+  const [editingNurse, setEditingNurse] = useState(null);
 
   return (
     <section className="mb-8">
@@ -182,7 +363,6 @@ function NurseManagement() {
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Nurse</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Shift</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Ward</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Contact</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Action</th>
             </tr>
@@ -195,37 +375,45 @@ function NurseManagement() {
                     <div className="w-8 h-8 bg-gradient-to-br from-teal-400 to-primary-400 rounded-lg text-white text-xs font-bold flex items-center justify-center">
                       {n.name.split(' ').find(w => w !== 'Nurse')?.[0] || 'N'}
                     </div>
-                    <span className="font-medium text-slate-800">{n.name}</span>
+                    <div>
+                      <span className="font-medium text-slate-800 block">{n.name}</span>
+                      <span className="text-xs text-slate-500">{n.email}</span>
+                    </div>
                   </div>
                 </td>
                 <td className="px-4 py-3 text-slate-600 text-xs">{n.shift}</td>
                 <td className="px-4 py-3 text-slate-600">{n.ward}</td>
-                <td className="px-4 py-3 text-slate-500 text-xs">
-                  <div>{n.email}</div>
-                  <div>{n.phone}</div>
-                </td>
                 <td className="px-4 py-3">
                   <span className={`badge ${n.status === 'On Duty' ? 'badge-approved' : 'bg-slate-100 text-slate-500'}`}>
                     {n.status}
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <button
-                    onClick={() => removeNurse(n.id)}
-                    className="btn-danger py-1.5 px-2.5 text-xs"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Remove
-                  </button>
+                  <div className="flex gap-2">
+                    <button onClick={() => setEditingNurse(n)} className="p-1.5 text-slate-400 hover:text-teal-600 rounded-md hover:bg-teal-50 transition-colors">
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => removeNurse(n.id)} className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 transition-colors">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {nurses.length === 0 && <div className="text-center py-6 text-slate-500">No nurses assigned.</div>}
       </div>
 
       {showAdd && (
         <Modal title="Add New Caregiver" onClose={() => setShowAdd(false)}>
           <AddNurseModal onClose={() => setShowAdd(false)} onAdd={addNurse} />
+        </Modal>
+      )}
+
+      {editingNurse && (
+        <Modal title="Edit Caregiver" onClose={() => setEditingNurse(null)}>
+          <EditNurseModal nurse={editingNurse} onClose={() => setEditingNurse(null)} />
         </Modal>
       )}
     </section>
@@ -235,14 +423,15 @@ function NurseManagement() {
 // ────────── Doctor Dashboard ──────────
 export default function DoctorDashboard() {
   const { currentUser, appointments } = useApp();
+  const [editingProfile, setEditingProfile] = useState(false);
   const myAppts = appointments.filter(a => a.doctorId === currentUser.id);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
       {/* Banner */}
-      <div className="bg-gradient-to-r from-teal-600 to-primary-600 rounded-3xl p-6 sm:p-8 mb-8 relative overflow-hidden">
+      <div className="bg-gradient-to-r from-teal-600 to-primary-600 rounded-3xl p-6 sm:p-8 mb-8 relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between">
         <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full translate-x-1/3 -translate-y-1/3 blur-2xl"></div>
-        <div className="relative">
+        <div className="relative z-10 mb-6 md:mb-0">
           <div className="flex items-center gap-1.5 mb-1">
             <Stethoscope className="w-4 h-4 text-teal-200" />
             <p className="text-teal-200 text-sm font-medium">Clinical Dashboard</p>
@@ -262,11 +451,22 @@ export default function DoctorDashboard() {
             ))}
           </div>
         </div>
+        <div className="relative z-10">
+          <button onClick={() => setEditingProfile(true)} className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-lg border border-white/30 transition-colors flex items-center gap-2 text-sm font-semibold shadow-sm">
+            <Edit3 className="w-4 h-4" /> Edit Profile
+          </button>
+        </div>
       </div>
 
       <AppointmentQueue />
       <NurseManagement />
       <ChatbotWidget theme="doctor" />
+
+      {editingProfile && (
+        <Modal title="Edit Profile" onClose={() => setEditingProfile(false)}>
+          <EditDoctorProfileModal doctor={currentUser} onClose={() => setEditingProfile(false)} />
+        </Modal>
+      )}
     </div>
   );
 }
