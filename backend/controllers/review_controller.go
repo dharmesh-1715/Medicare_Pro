@@ -13,8 +13,9 @@ import (
 
 // ReviewRequest defines the schema for submitting ratings.
 type ReviewRequest struct {
-	Rating  float64 `json:"rating" binding:"required,min=1,max=5"`
-	Comment string  `json:"comment"`
+	Rating        float64 `json:"rating" binding:"required,min=1,max=5"`
+	Comment       string  `json:"comment"`
+	AppointmentID *uint   `json:"appointment_id"`
 }
 
 // AddDoctorReview saves a new doctor review and recalculates their average rating.
@@ -48,21 +49,64 @@ func AddDoctorReview(c *gin.Context) {
 		return
 	}
 
-	tx := config.DB.Begin()
-
-	// Create review
-	review := models.Review{
-		DoctorID:  doctor.ID,
-		PatientID: patient.ID,
-		Rating:    req.Rating,
-		Comment:   req.Comment,
-		CreatedAt: time.Now(),
+	var appointmentID *uint
+	if req.AppointmentID != nil {
+		var appointment models.Appointment
+		if err := config.DB.Where(
+			"id = ? AND doctor_id = ? AND patient_id = ? AND status = ?",
+			*req.AppointmentID,
+			doctor.ID,
+			patient.ID,
+			"Completed",
+		).First(&appointment).Error; err != nil {
+			c.JSON(http.StatusForbidden, gin.H{"error": "You can rate only your completed appointment with this doctor"})
+			return
+		}
+		appointmentID = &appointment.ID
+	} else {
+		var completedCount int64
+		config.DB.Model(&models.Appointment{}).
+			Where("doctor_id = ? AND patient_id = ? AND status = ?", doctor.ID, patient.ID, "Completed").
+			Count(&completedCount)
+		if completedCount == 0 {
+			c.JSON(http.StatusForbidden, gin.H{"error": "You can rate a doctor only after a completed appointment"})
+			return
+		}
 	}
 
-	if err := tx.Create(&review).Error; err != nil {
-		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to submit review"})
-		return
+	tx := config.DB.Begin()
+
+	var review models.Review
+	reviewQuery := tx.Where("doctor_id = ? AND patient_id = ?", doctor.ID, patient.ID)
+	if appointmentID != nil {
+		reviewQuery = tx.Where("appointment_id = ?", *appointmentID)
+	}
+	if err := reviewQuery.First(&review).Error; err == nil {
+		review.Rating = req.Rating
+		review.Comment = req.Comment
+		if appointmentID != nil {
+			review.AppointmentID = appointmentID
+		}
+		if err := tx.Save(&review).Error; err != nil {
+			tx.Rollback()
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update review"})
+			return
+		}
+	} else {
+		review = models.Review{
+			DoctorID:      doctor.ID,
+			PatientID:     patient.ID,
+			AppointmentID: appointmentID,
+			Rating:        req.Rating,
+			Comment:       req.Comment,
+			CreatedAt:     time.Now(),
+		}
+
+		if err := tx.Create(&review).Error; err != nil {
+			tx.Rollback()
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to submit review"})
+			return
+		}
 	}
 
 	// Recalculate doctor rating

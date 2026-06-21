@@ -45,6 +45,9 @@
   .badge-approved {
     @apply badge bg-emerald-100 text-emerald-700;
   }
+  .badge-completed {
+    @apply badge bg-sky-100 text-sky-700;
+  }
   .badge-declined {
     @apply badge bg-rose-100 text-rose-700;
   }

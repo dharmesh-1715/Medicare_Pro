@@ -1,8 +1,10 @@
 package controllers
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/yourusername/medicare-pro-backend/config"
@@ -182,12 +184,23 @@ func AllocateNurse(c *gin.Context) {
 
 	// Verify Patient exists
 	var patient models.Patient
-	if err := config.DB.First(&patient, patientID).Error; err != nil {
+	if err := config.DB.Preload("User").First(&patient, patientID).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Patient not found"})
 		return
 	}
 
+	var activeAcceptedCount int64
+	config.DB.Model(&models.Appointment{}).
+		Where("doctor_id = ? AND patient_id = ? AND status = ?", doctor.ID, patient.ID, "Approved").
+		Count(&activeAcceptedCount)
+	if activeAcceptedCount == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A nurse can only be allocated while this patient has an approved appointment with you"})
+		return
+	}
+
 	// If allocating, verify the Nurse exists and belongs to the calling Doctor
+	var notificationTitle string
+	var notificationMessage string
 	if req.NurseID != nil {
 		var nurse models.Nurse
 		if err := config.DB.First(&nurse, *req.NurseID).Error; err != nil {
@@ -198,14 +211,46 @@ func AllocateNurse(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "You do not own this caregiver record"})
 			return
 		}
+		var assignedCount int64
+		config.DB.Model(&models.Patient{}).
+			Where("nurse_id = ? AND id <> ?", nurse.ID, patient.ID).
+			Count(&assignedCount)
+		if assignedCount > 0 {
+			c.JSON(http.StatusConflict, gin.H{"error": "This nurse is already allocated to another patient"})
+			return
+		}
 		patient.NurseID = req.NurseID
+		notificationTitle = "Nurse Allocated"
+		notificationMessage = fmt.Sprintf("%s has been assigned to support your approved appointment.", nurse.Name)
 	} else {
 		// Clearing allocation
 		patient.NurseID = nil
+		notificationTitle = "Nurse Allocation Removed"
+		notificationMessage = "Your nurse allocation has been cleared."
 	}
 
-	if err := config.DB.Save(&patient).Error; err != nil {
+	tx := config.DB.Begin()
+	if err := tx.Save(&patient).Error; err != nil {
+		tx.Rollback()
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update nurse allocation"})
+		return
+	}
+
+	notification := models.Notification{
+		UserID:    patient.UserID,
+		Title:     notificationTitle,
+		Message:   notificationMessage,
+		IsRead:    false,
+		CreatedAt: time.Now(),
+	}
+	if err := tx.Create(&notification).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to notify patient"})
+		return
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit nurse allocation"})
 		return
 	}
 

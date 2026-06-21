@@ -12,6 +12,7 @@ function AllocateNurseModal({ patientId, patientName, onClose }) {
   const { nurses, allocateNurse } = useApp();
   const [selectedNurse, setSelectedNurse] = useState('');
   const [loading, setLoading] = useState(false);
+  const availableNurses = nurses.filter(n => !n.assignedPatientId || n.assignedPatientId === patientId);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -33,10 +34,13 @@ function AllocateNurseModal({ patientId, patientName, onClose }) {
         <label className="label">Select Caregiver</label>
         <select className="input" value={selectedNurse} onChange={e => setSelectedNurse(e.target.value)}>
           <option value="">-- No Nurse Assigned --</option>
-          {nurses.map(n => (
+          {availableNurses.map(n => (
             <option key={n.id} value={n.id}>{n.name} ({n.status})</option>
           ))}
         </select>
+        {availableNurses.length === 0 && (
+          <p className="text-xs text-amber-600 mt-1.5">No free nurses are available right now.</p>
+        )}
       </div>
       <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3">
         {loading ? 'Saving...' : 'Confirm Allocation'}
@@ -120,11 +124,12 @@ function EditDoctorProfileModal({ doctor, onClose }) {
   const { updateDoctorProfile } = useApp();
   const [form, setForm] = useState({
     name: doctor.name || '',
-    profile_image_url: doctor.profile_image_url || '',
     specialization: doctor.specialization || '',
     experience: doctor.experience || '',
     clinic_address: doctor.clinic_address || '',
-    city: '', state: '', postal_code: ''
+    city: doctor.city || '',
+    state: doctor.state || '',
+    postal_code: doctor.postalCode || doctor.postal_code || ''
   });
   const [loading, setLoading] = useState(false);
 
@@ -134,7 +139,8 @@ function EditDoctorProfileModal({ doctor, onClose }) {
     e.preventDefault();
     setLoading(true);
     try {
-      await updateDoctorProfile(form);
+      const payload = Object.fromEntries(Object.entries(form).filter(([, value]) => value !== '' && value !== null && value !== undefined));
+      await updateDoctorProfile(payload);
       onClose();
     } catch (err) {
       alert("Failed to update profile");
@@ -145,23 +151,23 @@ function EditDoctorProfileModal({ doctor, onClose }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div><label className="label">Full Name</label><input name="name" className="input" value={form.name} onChange={handleChange} required /></div>
-      <div><label className="label">Profile Image URL</label><input name="profile_image_url" className="input" placeholder="https://example.com/avatar.png" value={form.profile_image_url} onChange={handleChange} /></div>
+      <div><label className="label">Full Name</label><input name="name" className="input" value={form.name} onChange={handleChange} /></div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label">Specialization</label>
-          <select name="specialization" className="input" value={form.specialization} onChange={handleChange} required>
+          <select name="specialization" className="input" value={form.specialization} onChange={handleChange}>
+            <option value="">Keep current</option>
             <option>Cardiologist</option><option>Neurologist</option><option>Dermatologist</option>
             <option>Orthopedic Surgeon</option><option>General Physician</option><option>Pediatrician</option>
           </select>
         </div>
-        <div><label className="label">Experience</label><input name="experience" className="input" value={form.experience} onChange={handleChange} required /></div>
+        <div><label className="label">Experience</label><input name="experience" className="input" value={form.experience} onChange={handleChange} /></div>
       </div>
-      <div><label className="label">Clinic Address</label><input name="clinic_address" className="input" value={form.clinic_address} onChange={handleChange} required /></div>
+      <div><label className="label">Clinic Address</label><input name="clinic_address" className="input" value={form.clinic_address} onChange={handleChange} /></div>
       <div className="grid grid-cols-3 gap-3">
-        <div><label className="label">City</label><input name="city" className="input" value={form.city} onChange={handleChange} required /></div>
-        <div><label className="label">State</label><input name="state" className="input" value={form.state} onChange={handleChange} required /></div>
-        <div><label className="label">ZIP</label><input name="postal_code" className="input" value={form.postal_code} onChange={handleChange} required /></div>
+        <div><label className="label">City</label><input name="city" className="input" value={form.city} onChange={handleChange} /></div>
+        <div><label className="label">State</label><input name="state" className="input" value={form.state} onChange={handleChange} /></div>
+        <div><label className="label">ZIP</label><input name="postal_code" className="input" value={form.postal_code} onChange={handleChange} /></div>
       </div>
       <button type="submit" disabled={loading} className="btn-primary w-full justify-center">{loading ? 'Saving...' : 'Save Profile'}</button>
     </form>
@@ -231,6 +237,7 @@ function AppointmentQueue() {
                       {appt.status === 'Pending' && <Clock className="w-3 h-3" />}
                       {appt.status === 'Approved' && <CheckCircle className="w-3 h-3" />}
                       {appt.status === 'Declined' && <XCircle className="w-3 h-3" />}
+                      {appt.status === 'Completed' && <CheckCircle className="w-3 h-3" />}
                       {appt.status}
                     </span>
                   </td>
@@ -247,9 +254,14 @@ function AppointmentQueue() {
                         </>
                       )}
                       {appt.status === 'Approved' && (
-                        <button onClick={() => setAllocatingNurse({patientId: appt.patientId, patientName: appt.patientName})} className="btn-secondary py-1.5 px-2.5 text-xs">
-                          <Link className="w-3.5 h-3.5" /> Assign Nurse
-                        </button>
+                        <>
+                          <button onClick={() => setAllocatingNurse({patientId: appt.patientId, patientName: appt.patientName})} className="btn-secondary py-1.5 px-2.5 text-xs">
+                            <Link className="w-3.5 h-3.5" /> Assign Nurse
+                          </button>
+                          <button onClick={() => updateAppointmentStatus(appt.id, 'Completed')} className="btn-success py-1.5 px-2.5 text-xs">
+                            <CheckCircle className="w-3.5 h-3.5" /> Complete
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>
@@ -384,8 +396,8 @@ function NurseManagement() {
                 <td className="px-4 py-3 text-slate-600 text-xs">{n.shift}</td>
                 <td className="px-4 py-3 text-slate-600">{n.ward}</td>
                 <td className="px-4 py-3">
-                  <span className={`badge ${n.status === 'On Duty' ? 'badge-approved' : 'bg-slate-100 text-slate-500'}`}>
-                    {n.status}
+                  <span className={`badge ${n.assignedPatientId ? 'bg-sky-100 text-sky-700' : n.status === 'On Duty' ? 'badge-approved' : 'bg-slate-100 text-slate-500'}`}>
+                    {n.assignedPatientId ? `Allocated to ${n.assignedPatientName || 'patient'}` : 'Free'}
                   </span>
                 </td>
                 <td className="px-4 py-3">

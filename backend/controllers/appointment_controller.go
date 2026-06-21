@@ -36,6 +36,15 @@ func CreateAppointment(c *gin.Context) {
 		return
 	}
 
+	if _, err := validateAppointmentDate(req.Date); err != nil {
+		respondValidationError(c, err)
+		return
+	}
+	if !isValidAppointmentSlot(req.Time) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please choose a valid appointment time between 9:00 AM and 9:00 PM"})
+		return
+	}
+
 	// 2. Resolve Doctor profile
 	var doctor models.Doctor
 	if err := config.DB.Preload("User").First(&doctor, req.DoctorID).Error; err != nil {
@@ -50,6 +59,11 @@ func CreateAppointment(c *gin.Context) {
 		Count(&existingPendingCount)
 	if existingPendingCount > 0 {
 		c.JSON(http.StatusConflict, gin.H{"error": "You already have a pending appointment request with this doctor"})
+		return
+	}
+
+	if !isDoctorSlotAvailable(doctor.ID, req.Date, req.Time) {
+		c.JSON(http.StatusConflict, gin.H{"error": "That doctor is already booked at this time. Please choose another slot."})
 		return
 	}
 
@@ -75,7 +89,7 @@ func CreateAppointment(c *gin.Context) {
 	// 4. Create Notification for the Doctor
 	notif := models.Notification{
 		UserID:    doctor.UserID,
-		Title:     "New Appointment Scheduled",
+		Title:     "New Appointment Request",
 		Message:   fmt.Sprintf("Patient %s has requested an appointment on %s at %s.", patient.User.Name, req.Date, req.Time),
 		IsRead:    false,
 		CreatedAt: time.Now(),
@@ -111,6 +125,11 @@ func GetPatientAppointments(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load appointments"})
 		return
 	}
+	for i := range appointments {
+		var reviewCount int64
+		config.DB.Model(&models.Review{}).Where("appointment_id = ?", appointments[i].ID).Count(&reviewCount)
+		appointments[i].HasReview = reviewCount > 0
+	}
 
 	c.JSON(http.StatusOK, appointments)
 }
@@ -137,7 +156,7 @@ func GetDoctorAppointments(c *gin.Context) {
 
 // UpdateAppointmentStatusRequest defines input payload for status modification.
 type UpdateAppointmentStatusRequest struct {
-	Status string `json:"status" binding:"required,oneof=Approved Cancelled Declined"`
+	Status string `json:"status" binding:"required,oneof=Approved Declined Completed"`
 }
 
 // UpdateAppointmentStatus allows doctors to update appointment status.
@@ -177,6 +196,19 @@ func UpdateAppointmentStatus(c *gin.Context) {
 		return
 	}
 
+	if appointment.Status == "Completed" || appointment.Status == "Declined" {
+		c.JSON(http.StatusConflict, gin.H{"error": "This appointment is already closed"})
+		return
+	}
+	if req.Status == "Completed" && appointment.Status != "Approved" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Only approved appointments can be marked completed"})
+		return
+	}
+	if (req.Status == "Approved" || req.Status == "Declined") && appointment.Status != "Pending" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Only pending appointments can be approved or declined"})
+		return
+	}
+
 	tx := config.DB.Begin()
 
 	// Update status
@@ -187,11 +219,24 @@ func UpdateAppointmentStatus(c *gin.Context) {
 		return
 	}
 
-	// Increment patient count on doctor if appointment is approved
-	if req.Status == "Approved" {
-		if err := tx.Model(&doctor).Update("patients_count", doctor.PatientsCount+1).Error; err != nil {
+	var acceptedCount int64
+	if err := tx.Model(&models.Appointment{}).
+		Where("doctor_id = ? AND status IN ?", doctor.ID, completedAppointmentStatuses).
+		Count(&acceptedCount).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update doctor statistics"})
+		return
+	}
+	if err := tx.Model(&doctor).Update("patients_count", int(acceptedCount)).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update doctor statistics"})
+		return
+	}
+
+	if req.Status == "Completed" {
+		if err := tx.Model(&models.Patient{}).Where("id = ?", appointment.PatientID).Update("nurse_id", nil).Error; err != nil {
 			tx.Rollback()
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update doctor statistics"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to release allocated nurse"})
 			return
 		}
 	}
@@ -217,4 +262,39 @@ func UpdateAppointmentStatus(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Appointment status updated successfully", "appointment": appointment})
+}
+
+// GetAppointmentAvailability returns free hourly slots for a doctor on a valid date.
+func GetAppointmentAvailability(c *gin.Context) {
+	doctorIDParam := c.Query("doctor_id")
+	dateValue := c.Query("date")
+
+	doctorID, err := strconv.ParseUint(doctorIDParam, 10, 32)
+	if err != nil || doctorID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Valid doctor_id is required"})
+		return
+	}
+
+	if dateValue == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "date is required"})
+		return
+	}
+
+	var doctor models.Doctor
+	if err := config.DB.First(&doctor, uint(doctorID)).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Doctor not found"})
+		return
+	}
+
+	slots, err := availableSlotsForDoctor(uint(doctorID), dateValue)
+	if err != nil {
+		respondValidationError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"doctor_id":       uint(doctorID),
+		"date":            dateValue,
+		"available_slots": slots,
+	})
 }

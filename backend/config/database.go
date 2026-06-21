@@ -44,6 +44,9 @@ func ConnectDatabase() {
 	if err != nil {
 		log.Fatalf("AutoMigration failed: %v", err)
 	}
+	if err := DB.Model(&models.Doctor{}).Where("rating IS NULL OR rating = 0").Update("rating", 1.0).Error; err != nil {
+		log.Fatalf("Failed to normalize doctor ratings: %v", err)
+	}
 
 	log.Println("✅ Database migration completed successfully")
 }

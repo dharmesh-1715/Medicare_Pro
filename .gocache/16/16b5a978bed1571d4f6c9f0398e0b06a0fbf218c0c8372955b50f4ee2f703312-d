@@ -1,0 +1,8 @@
+./appointment.go
+./doctor.go
+./document.go
+./notification.go
+./nurse.go
+./patient.go
+./review.go
+./user.go

@@ -1,0 +1,11 @@
+./admin_controller.go
+./appointment_controller.go
+./auth_controller.go
+./doctor_controller.go
+./document_controller.go
+./helpers.go
+./notification_controller.go
+./nurse_controller.go
+./patient_controller.go
+./review_controller.go
+./search_controller.go

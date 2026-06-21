@@ -75,6 +75,7 @@ func SetupRouter() *gin.Engine {
 			// Patient bookings
 			appointments.POST("", middleware.RoleGuard("patient"), controllers.CreateAppointment)
 			appointments.GET("/patient", middleware.RoleGuard("patient"), controllers.GetPatientAppointments)
+			appointments.GET("/availability", middleware.RoleGuard("patient"), controllers.GetAppointmentAvailability)
 
 			// Doctor management
 			appointments.GET("/doctor", middleware.RoleGuard("doctor"), controllers.GetDoctorAppointments)

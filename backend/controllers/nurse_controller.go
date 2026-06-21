@@ -14,7 +14,9 @@ import (
 type NurseRequest struct {
 	Name       string `json:"name" binding:"required"`
 	Email      string `json:"email" binding:"required,email"`
+	Phone      string `json:"phone"`
 	Department string `json:"department" binding:"required"`
+	Shift      string `json:"shift"`
 	Status     string `json:"status"`
 }
 
@@ -46,12 +48,18 @@ func AddNurse(c *gin.Context) {
 	if req.Status != "" {
 		status = req.Status
 	}
+	shift := "Morning (7am-3pm)"
+	if req.Shift != "" {
+		shift = req.Shift
+	}
 
 	nurse := models.Nurse{
 		DoctorID:   doctor.ID,
 		Name:       req.Name,
 		Email:      req.Email,
+		Phone:      req.Phone,
 		Department: req.Department,
+		Shift:      shift,
 		Status:     status,
 		JoinedAt:   time.Now(),
 	}
@@ -78,6 +86,14 @@ func GetNurses(c *gin.Context) {
 	if err := config.DB.Where("doctor_id = ?", doctor.ID).Order("id desc").Find(&nurses).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load caregiver roster"})
 		return
+	}
+
+	for i := range nurses {
+		var patient models.Patient
+		if err := config.DB.Preload("User").Where("nurse_id = ?", nurses[i].ID).First(&patient).Error; err == nil {
+			nurses[i].AssignedPatientID = &patient.ID
+			nurses[i].AssignedPatientName = patient.User.Name
+		}
 	}
 
 	c.JSON(http.StatusOK, nurses)
@@ -120,7 +136,11 @@ func UpdateNurse(c *gin.Context) {
 
 	nurse.Name = req.Name
 	nurse.Email = req.Email
+	nurse.Phone = req.Phone
 	nurse.Department = req.Department
+	if req.Shift != "" {
+		nurse.Shift = req.Shift
+	}
 	if req.Status != "" {
 		nurse.Status = req.Status
 	}

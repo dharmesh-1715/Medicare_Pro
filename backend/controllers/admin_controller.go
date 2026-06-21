@@ -197,6 +197,12 @@ func ListUsers(c *gin.Context) {
 		return
 	}
 
+	for i := range users {
+		if users[i].Doctor != nil {
+			setDoctorCompletedAppointmentCount(users[i].Doctor)
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"users": users,
 		"total": total,

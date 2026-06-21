@@ -16,4 +16,5 @@ type Appointment struct {
 	Description string    `gorm:"type:text" json:"description"`
 	Status      string    `gorm:"size:20;default:'Pending';index" json:"status"`
 	CreatedAt   time.Time `json:"created_at"`
+	HasReview   bool      `gorm:"-" json:"has_review"`
 }

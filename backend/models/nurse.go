@@ -11,7 +11,12 @@ type Nurse struct {
 	Doctor     Doctor    `gorm:"constraint:OnDelete:CASCADE;" json:"-"`
 	Name       string    `gorm:"size:100;not null" json:"name"`
 	Email      string    `gorm:"size:100;unique;not null" json:"email"`
+	Phone      string    `gorm:"size:20" json:"phone"`
 	Department string    `gorm:"size:100;not null;index" json:"department"`
+	Shift      string    `gorm:"size:50;default:'Morning (7am-3pm)'" json:"shift"`
 	Status     string    `gorm:"size:20;default:'On Duty'" json:"status"`
 	JoinedAt   time.Time `gorm:"default:CURRENT_TIMESTAMP" json:"joined_at"`
+
+	AssignedPatientID   *uint  `gorm:"-" json:"assigned_patient_id,omitempty"`
+	AssignedPatientName string `gorm:"-" json:"assigned_patient_name,omitempty"`
 }

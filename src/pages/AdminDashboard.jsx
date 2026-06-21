@@ -261,7 +261,7 @@ export default function AdminDashboard() {
                   </td>
                   <td className="px-4 py-3 text-slate-600">{doc.experience}</td>
                   <td className="px-4 py-3 text-slate-500 text-xs">{doc.email}</td>
-                  <td className="px-4 py-3 text-slate-700 font-medium">{doc.patients}+</td>
+                  <td className="px-4 py-3 text-slate-700 font-medium">{doc.patients}</td>
                   <td className="px-4 py-3">
                     <span className="text-amber-600 font-semibold">⭐ {doc.rating}</span>
                   </td>
@@ -295,7 +295,7 @@ export default function AdminDashboard() {
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100">
-                {['Patient', 'Age', 'Email', 'Phone', 'Condition', 'Joined', 'Actions'].map(h => (
+                {['Patient', 'Age', 'Email', 'Phone', 'Address', 'Joined', 'Actions'].map(h => (
                   <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
                 ))}
               </tr>
@@ -315,7 +315,7 @@ export default function AdminDashboard() {
                   <td className="px-4 py-3 text-slate-500 text-xs">{pat.email}</td>
                   <td className="px-4 py-3 text-slate-500 text-xs">{pat.phone}</td>
                   <td className="px-4 py-3">
-                    <span className="badge bg-rose-50 text-rose-700">{pat.condition}</span>
+                    <span className="badge bg-slate-100 text-slate-700">{pat.address || 'Not provided'}</span>
                   </td>
                   <td className="px-4 py-3 text-slate-500 text-xs">{pat.joined}</td>
                   <td className="px-4 py-3">

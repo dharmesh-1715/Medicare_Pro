@@ -3,6 +3,27 @@ import { api } from '../utils/api';
 
 const AppContext = createContext(null);
 
+const DEFAULT_APPOINTMENT_SLOTS = [
+  '9:00 AM',
+  '10:00 AM',
+  '11:00 AM',
+  '12:00 PM',
+  '1:00 PM',
+  '2:00 PM',
+  '3:00 PM',
+  '4:00 PM',
+  '5:00 PM',
+  '6:00 PM',
+  '7:00 PM',
+  '8:00 PM',
+  '9:00 PM',
+];
+
+const formatShortAddress = (details = {}) => {
+  const parts = [details.clinic_address, details.city, details.state].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Clinic address not available';
+};
+
 // ── Mapping helpers ──
 // Transform backend User+Doctor into the flat shape the dashboards expect
 const mapDoctor = (u) => ({
@@ -13,9 +34,10 @@ const mapDoctor = (u) => ({
   specialization: u.doctor_details?.specialization || 'General Physician',
   experience: u.doctor_details?.experience || '0 years',
   avatar: u.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
-  rating: u.doctor_details?.rating ?? 5.0,
+  rating: u.doctor_details?.rating ?? 1.0,
   patients: u.doctor_details?.patients_count ?? 0,
-  availableSlots: ['9:00 AM', '10:30 AM', '2:00 PM', '4:00 PM'],
+  address: formatShortAddress(u.doctor_details),
+  availableSlots: DEFAULT_APPOINTMENT_SLOTS,
 });
 
 const mapPatient = (u) => ({
@@ -25,7 +47,10 @@ const mapPatient = (u) => ({
   email: u.email,
   age: u.patient_details?.age || 0,
   phone: u.patient_details?.phone || '',
-  condition: u.patient_details?.home_address || 'General Care',
+  address: u.patient_details?.home_address || '',
+  city: u.patient_details?.city || '',
+  state: u.patient_details?.state || '',
+  postalCode: u.patient_details?.postal_code || '',
   joined: u.patient_details?.joined_at
     ? new Date(u.patient_details.joined_at).toISOString().split('T')[0]
     : new Date().toISOString().split('T')[0],
@@ -39,9 +64,10 @@ const mapDoctorFromSearch = (d) => ({
   specialization: d.specialization,
   experience: d.experience,
   avatar: (d.user_details?.name || 'Dr').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
-  rating: d.rating ?? 5.0,
+  rating: d.rating ?? 1.0,
   patients: d.patients_count ?? 0,
-  availableSlots: ['9:00 AM', '10:30 AM', '2:00 PM', '4:00 PM'],
+  address: formatShortAddress(d),
+  availableSlots: DEFAULT_APPOINTMENT_SLOTS,
 });
 
 const mapAppointment = (a) => ({
@@ -50,10 +76,13 @@ const mapAppointment = (a) => ({
   patientName: a.patient_details?.user_details?.name || 'Patient',
   doctorId: a.doctor_id,
   doctorName: a.doctor_details?.user_details?.name || 'Doctor',
+  doctorSpecialization: a.doctor_details?.specialization || '',
+  doctorAddress: formatShortAddress(a.doctor_details),
   date: a.date,
   time: a.time,
   description: a.description,
   status: a.status,
+  hasReview: Boolean(a.has_review),
 });
 
 const mapNurse = (n) => ({
@@ -63,9 +92,22 @@ const mapNurse = (n) => ({
   ward: n.department,
   department: n.department,
   status: n.status,
-  shift: 'Morning (7am–3pm)',
-  phone: '',
+  shift: n.shift || 'Morning (7am-3pm)',
+  phone: n.phone || '',
+  assignedPatientId: n.assigned_patient_id || null,
+  assignedPatientName: n.assigned_patient_name || '',
 });
+
+const mapAssignedNurse = (n) => n ? ({
+  id: n.id,
+  name: n.name,
+  email: n.email,
+  ward: n.department,
+  department: n.department,
+  status: n.status,
+  shift: n.shift || 'Morning (7am-3pm)',
+  phone: n.phone || '',
+}) : null;
 
 // ──────────────────────────────────────────
 export function AppProvider({ children }) {
@@ -77,11 +119,16 @@ export function AppProvider({ children }) {
   const [nurses, setNurses] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [assignedNurse, setAssignedNurse] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // ── Load data based on role ──
   const loadRoleData = useCallback(async (user) => {
     try {
+      const notificationsPromise = api.getNotifications().catch(() => []);
+      if (user.role !== 'patient') {
+        setAssignedNurse(null);
+      }
       if (user.role === 'admin') {
         const [docsRes, patsRes, apptsRes] = await Promise.all([
           api.listUsers('doctor'),
@@ -99,17 +146,19 @@ export function AppProvider({ children }) {
         setAppointments((apptsRes || []).map(mapAppointment));
         setNurses((nursesRes || []).map(mapNurse));
       } else if (user.role === 'patient') {
-        const [apptsRes, docsRes, docsVault, notifs] = await Promise.all([
+        const [apptsRes, docsRes, docsVault, profileRes] = await Promise.all([
           api.getPatientAppointments(),
           api.searchDoctors(),
           api.getPatientDocuments(),
-          api.getNotifications(),
+          api.getPatientProfile(),
         ]);
         setAppointments((apptsRes || []).map(mapAppointment));
         setDoctors((docsRes || []).map(mapDoctorFromSearch));
         setDocuments(docsVault || []);
-        setNotifications(notifs || []);
+        setAssignedNurse(mapAssignedNurse(profileRes.nurse_details));
       }
+      const notifs = await notificationsPromise;
+      setNotifications(notifs || []);
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
     }
@@ -166,6 +215,7 @@ export function AppProvider({ children }) {
     setNurses([]);
     setDocuments([]);
     setNotifications([]);
+    setAssignedNurse(null);
     setPage('home');
   };
 
@@ -174,12 +224,18 @@ export function AppProvider({ children }) {
   };
 
   const updateDoctorProfile = async (payload) => {
-    const updatedDoc = await api.updateDoctorProfile(payload);
+    const res = await api.updateDoctorProfile(payload);
+    const updatedDoc = res.doctor;
     const updatedUser = {
       ...currentUser,
       name: updatedDoc.user_details?.name || currentUser.name,
       profile_image_url: updatedDoc.user_details?.profile_image_url || currentUser.profile_image_url,
       specialization: updatedDoc.specialization || currentUser.specialization,
+      experience: updatedDoc.experience || currentUser.experience,
+      clinic_address: updatedDoc.clinic_address || currentUser.clinic_address,
+      city: updatedDoc.city || currentUser.city,
+      state: updatedDoc.state || currentUser.state,
+      postal_code: updatedDoc.postal_code || currentUser.postal_code,
     };
     localStorage.setItem('medicare_user', JSON.stringify(updatedUser));
     setCurrentUser(updatedUser);
@@ -193,6 +249,12 @@ export function AppProvider({ children }) {
       ...currentUser,
       name: updatedPat.user_details?.name || currentUser.name,
       profile_image_url: updatedPat.user_details?.profile_image_url || currentUser.profile_image_url,
+      phone: updatedPat.phone || currentUser.phone,
+      age: updatedPat.age || currentUser.age,
+      address: updatedPat.home_address || currentUser.address,
+      city: updatedPat.city || currentUser.city,
+      state: updatedPat.state || currentUser.state,
+      postal_code: updatedPat.postal_code || currentUser.postal_code,
     };
     localStorage.setItem('medicare_user', JSON.stringify(updatedUser));
     setCurrentUser(updatedUser);
@@ -256,8 +318,8 @@ export function AppProvider({ children }) {
     if (currentUser) await loadRoleData(currentUser);
   };
 
-  const addDoctorReview = async (doctorId, rating, comment) => {
-    await api.addDoctorReview(doctorId, rating, comment);
+  const addDoctorReview = async (doctorId, rating, comment, appointmentId) => {
+    await api.addDoctorReview(doctorId, rating, comment, appointmentId);
     // Don't necessarily need to reload everything, but good for freshness
     if (currentUser) await loadRoleData(currentUser);
   };
@@ -273,11 +335,18 @@ export function AppProvider({ children }) {
     if (currentUser) await loadRoleData(currentUser);
   };
 
+  const markNotificationRead = async (id) => {
+    await api.markNotificationRead(id);
+    setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
+  };
+
   return (
     <AppContext.Provider value={{
       currentUser, login, logout, register,
       page, setPage, loading,
-      doctors, patients, appointments, nurses, documents, notifications,
+      doctors, patients, appointments, nurses, documents, notifications, assignedNurse,
+      defaultAppointmentSlots: DEFAULT_APPOINTMENT_SLOTS,
+      markNotificationRead,
       updateAppointmentStatus, addAppointment,
       addNurse, updateNurse, removeNurse, allocateNurse,
       addDoctor, removeDoctor,

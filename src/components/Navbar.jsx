@@ -5,8 +5,10 @@ import {
 import { useApp } from '../context/AppContext';
 
 export default function Navbar() {
-  const { currentUser, logout, setPage } = useApp();
+  const { currentUser, logout, setPage, notifications, markNotificationRead } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const unreadCount = (notifications || []).filter(n => !n.is_read).length;
 
   return (
     <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-100 shadow-sm">
@@ -31,10 +33,49 @@ export default function Navbar() {
             {currentUser ? (
               <>
                 {/* Notification bell */}
-                <button className="relative w-9 h-9 rounded-xl hover:bg-slate-100 flex items-center justify-center transition-colors">
-                  <Bell className="w-5 h-5 text-slate-500" />
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full"></span>
-                </button>
+                <div className="relative">
+                  <button
+                    onClick={() => setNotificationsOpen(open => !open)}
+                    className="relative w-9 h-9 rounded-xl hover:bg-slate-100 flex items-center justify-center transition-colors"
+                    title="Notifications"
+                  >
+                    <Bell className="w-5 h-5 text-slate-500" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-rose-500 rounded-full text-[10px] text-white flex items-center justify-center font-bold">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
+                  {notificationsOpen && (
+                    <div className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl border border-slate-100 shadow-2xl overflow-hidden">
+                      <div className="px-4 py-3 border-b border-slate-100">
+                        <p className="text-sm font-bold text-slate-800">Notifications</p>
+                        <p className="text-xs text-slate-500">{unreadCount} unread update{unreadCount === 1 ? '' : 's'}</p>
+                      </div>
+                      <div className="max-h-80 overflow-y-auto scrollbar-thin">
+                        {(notifications || []).length === 0 ? (
+                          <div className="px-4 py-8 text-center text-sm text-slate-400">No notifications yet.</div>
+                        ) : (
+                          notifications.slice(0, 8).map(item => (
+                            <button
+                              key={item.id}
+                              onClick={() => !item.is_read && markNotificationRead(item.id)}
+                              className={`w-full text-left px-4 py-3 border-b border-slate-50 hover:bg-slate-50 transition-colors ${item.is_read ? 'bg-white' : 'bg-primary-50/60'}`}
+                            >
+                              <div className="flex items-start gap-3">
+                                <span className={`mt-1 w-2 h-2 rounded-full flex-shrink-0 ${item.is_read ? 'bg-slate-200' : 'bg-primary-500'}`}></span>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-slate-800 truncate">{item.title}</p>
+                                  <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">{item.message}</p>
+                                </div>
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {/* User info pill */}
                 <div className="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">

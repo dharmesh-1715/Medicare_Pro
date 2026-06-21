@@ -5,8 +5,19 @@ import Modal from '../components/Modal';
 import ChatbotWidget from '../components/ChatbotWidget';
 import {
   Search, Star, Clock, CalendarDays, User, Upload, CheckCircle,
-  FileText, Calendar, Stethoscope, Activity, ChevronRight, X, Plus, Trash2, Edit3
+  FileText, Calendar, Stethoscope, Activity, ChevronRight, X, Plus, Trash2, Edit3, MapPin, Phone
 } from 'lucide-react';
+
+const isValidFutureDate = (value) => {
+  if (!value) return false;
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  if (date.getFullYear() !== year || date.getMonth() + 1 !== month || date.getDate() !== day) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return date >= today;
+};
 
 // ────────── Book Appointment Modal ──────────
 function BookingModal({ doctor, onClose }) {
@@ -16,13 +27,49 @@ function BookingModal({ doctor, onClose }) {
   const [desc, setDesc] = useState('');
   const [booked, setBooked] = useState(false);
   const [error, setError] = useState('');
+  const [availableSlots, setAvailableSlots] = useState([]);
+  const [slotLoading, setSlotLoading] = useState(false);
 
-  const hasPending = appointments.some(a => a.doctorId === doctor.id && a.status === 'Pending');
+  const hasPending = appointments.some(a => a.doctorId === doctor.id && ['Pending', 'Approved'].includes(a.status));
+
+  useEffect(() => {
+    setTime('');
+    setAvailableSlots([]);
+    setError('');
+    if (!date) return;
+    if (!isValidFutureDate(date)) {
+      setError('Please select a real date from today onward.');
+      return;
+    }
+
+    let active = true;
+    setSlotLoading(true);
+    api.getAppointmentAvailability(doctor.id, date)
+      .then(res => {
+        if (active) setAvailableSlots(res.available_slots || []);
+      })
+      .catch(err => {
+        if (active) setError(err.message || 'Failed to load available slots.');
+      })
+      .finally(() => {
+        if (active) setSlotLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [date, doctor.id]);
 
   const handleBook = async (e) => {
     e.preventDefault();
     if (hasPending) {
-      setError("You already have a pending appointment request with this doctor.");
+      setError("You already have an active appointment request with this doctor.");
+      return;
+    }
+    if (!isValidFutureDate(date)) {
+      setError('Please select a real date from today onward.');
+      return;
+    }
+    if (!availableSlots.includes(time)) {
+      setError('Please choose one of the available time slots.');
       return;
     }
     setError('');
@@ -95,22 +142,36 @@ function BookingModal({ doctor, onClose }) {
           {/* Time slots */}
           <div>
             <label className="label flex items-center gap-1.5"><Clock className="w-4 h-4" /> Available Time Slots</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {doctor.availableSlots.map(slot => (
-                <button
-                  key={slot}
-                  type="button"
-                  onClick={() => setTime(slot)}
-                  className={`py-2.5 rounded-xl text-sm font-medium border transition-all ${time === slot
-                      ? 'bg-primary-600 text-white border-primary-600 shadow-md'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-primary-300 hover:bg-primary-50'
-                    }`}
-                >
-                  {slot}
-                </button>
-              ))}
-            </div>
-            {!time && <p className="text-xs text-amber-600 mt-1.5">Please select a time slot.</p>}
+            {!date ? (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-500 text-center">
+                Select a date to view available timings.
+              </div>
+            ) : slotLoading ? (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-500 text-center">
+                Loading free slots...
+              </div>
+            ) : availableSlots.length === 0 ? (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-100 text-sm text-amber-700 text-center">
+                No slots are free for this doctor on the selected date.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {availableSlots.map(slot => (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => setTime(slot)}
+                    className={`py-2.5 rounded-xl text-sm font-medium border transition-all ${time === slot
+                        ? 'bg-primary-600 text-white border-primary-600 shadow-md'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-primary-300 hover:bg-primary-50'
+                      }`}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+            )}
+            {date && availableSlots.length > 0 && !time && <p className="text-xs text-amber-600 mt-1.5">Please select a time slot.</p>}
           </div>
 
           {/* Description */}
@@ -126,7 +187,7 @@ function BookingModal({ doctor, onClose }) {
             ></textarea>
           </div>
 
-          <button type="submit" disabled={!time || !date || !desc} className="btn-primary w-full justify-center py-3">
+          <button type="submit" disabled={!time || !date || !desc || slotLoading} className="btn-primary w-full justify-center py-3">
             Confirm Booking
           </button>
         </>
@@ -145,7 +206,7 @@ function RateDoctorModal({ doctor, onClose }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await addDoctorReview(doctor.id, rating, comment);
+      await addDoctorReview(doctor.id, rating, comment, doctor.appointmentId);
       setSubmitted(true);
     } catch (err) {
       alert("Failed to submit review");
@@ -189,11 +250,12 @@ function EditPatientProfileModal({ patient, onClose }) {
   const { updatePatientProfile } = useApp();
   const [form, setForm] = useState({
     name: patient.name || '',
-    profile_image_url: patient.profile_image_url || '',
     phone: patient.phone || '',
     age: patient.age || '',
-    home_address: patient.condition || '',
-    city: '', state: '', postal_code: ''
+    home_address: patient.address || '',
+    city: patient.city || '',
+    state: patient.state || '',
+    postal_code: patient.postalCode || patient.postal_code || ''
   });
   const [loading, setLoading] = useState(false);
 
@@ -203,14 +265,9 @@ function EditPatientProfileModal({ patient, onClose }) {
     e.preventDefault();
     setLoading(true);
     try {
-      await updatePatientProfile({
-        name: form.name,
-        profile_image_url: form.profile_image_url,
-        phone: form.phone,
-        age: parseInt(form.age, 10),
-        home_address: form.home_address,
-        city: form.city, state: form.state, postal_code: form.postal_code
-      });
+      const payload = Object.fromEntries(Object.entries(form).filter(([, value]) => value !== '' && value !== null && value !== undefined));
+      if (payload.age) payload.age = parseInt(payload.age, 10);
+      await updatePatientProfile(payload);
       onClose();
     } catch (err) {
       alert("Failed to update profile");
@@ -221,17 +278,16 @@ function EditPatientProfileModal({ patient, onClose }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div><label className="label">Full Name</label><input name="name" className="input" value={form.name} onChange={handleChange} required /></div>
-      <div><label className="label">Profile Image URL</label><input name="profile_image_url" className="input" placeholder="https://example.com/avatar.png" value={form.profile_image_url} onChange={handleChange} /></div>
+      <div><label className="label">Full Name</label><input name="name" className="input" value={form.name} onChange={handleChange} /></div>
       <div className="grid grid-cols-2 gap-3">
-        <div><label className="label">Phone</label><input name="phone" className="input" value={form.phone} onChange={handleChange} required /></div>
-        <div><label className="label">Age</label><input name="age" type="number" className="input" value={form.age} onChange={handleChange} required /></div>
+        <div><label className="label">Phone</label><input name="phone" className="input" value={form.phone} onChange={handleChange} /></div>
+        <div><label className="label">Age</label><input name="age" type="number" className="input" value={form.age} onChange={handleChange} /></div>
       </div>
-      <div><label className="label">Home Address</label><input name="home_address" className="input" value={form.home_address} onChange={handleChange} required /></div>
+      <div><label className="label">Home Address</label><input name="home_address" className="input" value={form.home_address} onChange={handleChange} /></div>
       <div className="grid grid-cols-3 gap-3">
-        <div><label className="label">City</label><input name="city" className="input" value={form.city} onChange={handleChange} required /></div>
-        <div><label className="label">State</label><input name="state" className="input" value={form.state} onChange={handleChange} required /></div>
-        <div><label className="label">ZIP</label><input name="postal_code" className="input" value={form.postal_code} onChange={handleChange} required /></div>
+        <div><label className="label">City</label><input name="city" className="input" value={form.city} onChange={handleChange} /></div>
+        <div><label className="label">State</label><input name="state" className="input" value={form.state} onChange={handleChange} /></div>
+        <div><label className="label">ZIP</label><input name="postal_code" className="input" value={form.postal_code} onChange={handleChange} /></div>
       </div>
       <button type="submit" disabled={loading} className="btn-primary w-full justify-center">{loading ? 'Saving...' : 'Save Profile'}</button>
     </form>
@@ -298,7 +354,7 @@ function DocumentUpload() {
             <div key={doc.id} className="flex items-center justify-between p-3 rounded-lg border border-slate-100 bg-slate-50">
               <div className="flex items-center gap-3 truncate">
                 <FileText className="w-4 h-4 text-slate-400" />
-                <a href={`http://localhost:8080/${doc.file_url}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-slate-700 hover:text-primary-600 truncate">
+                <a href={`http://localhost:8080${doc.file_url?.startsWith('/') ? doc.file_url : `/${doc.file_url}`}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-slate-700 hover:text-primary-600 truncate">
                   {doc.title || doc.file_url.split('/').pop()}
                 </a>
               </div>
@@ -315,12 +371,13 @@ function DocumentUpload() {
 
 // ────────── Main Dashboard ──────────
 export default function PatientDashboard() {
-  const { doctors, appointments, currentUser } = useApp();
+  const { doctors, appointments, currentUser, assignedNurse, defaultAppointmentSlots } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [ratingDoctor, setRatingDoctor] = useState(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [viewAllDoctors, setViewAllDoctors] = useState(false);
+  const [showAllAppointments, setShowAllAppointments] = useState(false);
 
   // Use local state for doctors to handle backend search
   const [searchResults, setSearchResults] = useState(doctors);
@@ -342,7 +399,9 @@ export default function PatientDashboard() {
             id: d.id, userId: d.user_id, name: d.user_details?.name || 'Doctor',
             specialization: d.specialization, experience: d.experience,
             avatar: (d.user_details?.name || 'Dr').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
-            rating: d.rating ?? 5.0, availableSlots: ['9:00 AM', '10:30 AM', '2:00 PM', '4:00 PM'],
+            rating: d.rating ?? 1.0,
+            address: [d.clinic_address, d.city, d.state].filter(Boolean).join(', ') || 'Clinic address not available',
+            availableSlots: defaultAppointmentSlots,
           }));
           setSearchResults(mapped);
         } catch (err) {
@@ -353,7 +412,7 @@ export default function PatientDashboard() {
       }
     }, 500);
     return () => clearTimeout(delayDebounce);
-  }, [searchTerm, doctors]);
+  }, [searchTerm, doctors, defaultAppointmentSlots]);
 
   const displayedDoctors = viewAllDoctors ? searchResults : searchResults.slice(0, 8); // 2 rows of 4 columns (sm:grid-cols-2 lg:grid-cols-4)
 
@@ -417,16 +476,20 @@ export default function PatientDashboard() {
                       <div className="w-14 h-14 bg-gradient-to-br from-primary-100 to-teal-100 text-primary-700 rounded-2xl flex items-center justify-center font-bold text-xl flex-shrink-0 group-hover:scale-105 transition-transform">
                         {doctor.avatar}
                       </div>
-                      <div>
-                        <h3 className="font-bold text-slate-800 line-clamp-1">{doctor.name}</h3>
-                        <p className="text-xs font-semibold text-primary-600 mb-1">{doctor.specialization}</p>
-                        <div className="flex items-center gap-2 text-xs text-slate-500">
-                          <span className="flex items-center gap-1 font-medium text-amber-500 bg-amber-50 px-1.5 py-0.5 rounded-md">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold text-slate-800 truncate" title={doctor.name}>{doctor.name}</h3>
+                        <p className="text-xs font-semibold text-primary-600 mb-1 truncate" title={doctor.specialization}>{doctor.specialization}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                          <span className="flex items-center gap-1 font-medium text-amber-500 bg-amber-50 px-1.5 py-0.5 rounded-md flex-shrink-0">
                             <Star className="w-3 h-3" fill="currentColor" /> {doctor.rating}
                           </span>
-                          <span>•</span>
-                          <span>{doctor.experience}</span>
+                          <span className="text-slate-300">•</span>
+                          <span className="truncate">{doctor.experience}</span>
                         </div>
+                        <p className="mt-2 text-xs text-slate-500 line-clamp-2 flex gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-teal-500" />
+                          <span>{doctor.address}</span>
+                        </p>
                       </div>
                     </div>
                     
@@ -470,7 +533,7 @@ export default function PatientDashboard() {
               </div>
             ) : (
               <div className="space-y-3">
-                {appointments.slice(0, 4).map(appt => (
+                {(showAllAppointments ? appointments : appointments.slice(0, 4)).map(appt => (
                   <div key={appt.id} className="p-3.5 rounded-xl border border-slate-100 bg-white hover:border-primary-200 transition-colors group">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -489,16 +552,50 @@ export default function PatientDashboard() {
                     <p className="text-xs text-slate-500 bg-slate-50 p-2 rounded-lg line-clamp-2">
                       {appt.description}
                     </p>
-                    {appt.status === 'Approved' && (
-                      <button onClick={() => setRatingDoctor({id: appt.doctorId, name: appt.doctorName})} className="mt-2 text-xs font-semibold text-primary-600 hover:underline">
+                    <p className="mt-2 text-xs text-slate-500 flex gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-teal-500" />
+                      <span>{appt.doctorAddress}</span>
+                    </p>
+                    {appt.status === 'Completed' && !appt.hasReview && (
+                      <button onClick={() => setRatingDoctor({id: appt.doctorId, name: appt.doctorName, appointmentId: appt.id})} className="mt-2 text-xs font-semibold text-primary-600 hover:underline">
                         Rate Experience
                       </button>
                     )}
                   </div>
                 ))}
+                {appointments.length > 4 && (
+                  <button 
+                    onClick={() => setShowAllAppointments(!showAllAppointments)}
+                    className="w-full mt-3 py-2 rounded-xl border border-slate-200 text-slate-500 font-semibold text-xs hover:bg-slate-50 hover:text-slate-700 transition-colors"
+                  >
+                    {showAllAppointments ? 'Show Less' : `Show More (${appointments.length - 4} more)`}
+                  </button>
+                )}
               </div>
             )}
           </section>
+
+          {assignedNurse && (
+            <section className="card shadow-card border border-slate-100">
+              <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <Activity className="w-5 h-5 text-teal-500" />
+                Assigned Nurse
+              </h3>
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-sm">
+                  {assignedNurse.name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'N'}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-800">{assignedNurse.name}</p>
+                  <p className="text-xs text-slate-500">{assignedNurse.department || assignedNurse.ward}</p>
+                  <p className="mt-2 text-sm text-slate-600 flex items-center gap-2">
+                    <Phone className="w-4 h-4 text-teal-500" />
+                    {assignedNurse.phone || 'Phone number not available'}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
 
           <DocumentUpload />
         </div>

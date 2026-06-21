@@ -42,5 +42,9 @@ func SearchDoctors(c *gin.Context) {
 		return
 	}
 
+	for i := range doctors {
+		setDoctorCompletedAppointmentCount(&doctors[i])
+	}
+
 	c.JSON(http.StatusOK, doctors)
 }

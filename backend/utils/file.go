@@ -5,6 +5,7 @@ import (
 	"mime/multipart"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/yourusername/medicare-pro-backend/config"
@@ -61,7 +62,7 @@ func SaveUploadedFile(fileHeader *multipart.FileHeader) (string, error) {
 func DeleteFile(fileURL string) error {
 	// Convert URL path back to filesystem path
 	// fileURL format: /uploads/filename.ext
-	filePath := filepath.Join(".", fileURL)
+	filePath := filepath.Join(".", strings.TrimPrefix(fileURL, "/"))
 	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to delete file: %w", err)
 	}

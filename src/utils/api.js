@@ -136,7 +136,9 @@ export const api = {
       body: JSON.stringify({
         name: data.name,
         email: data.email || `${data.name.replace(/\s+/g, '.').toLowerCase()}@medicarepro.in`,
+        phone: data.phone || '',
         department: data.ward || data.department || 'General',
+        shift: data.shift || 'Morning (7am-3pm)',
         status: data.status || 'On Duty',
       }),
     });
@@ -158,7 +160,9 @@ export const api = {
       body: JSON.stringify({
         name: data.name,
         email: data.email,
+        phone: data.phone || '',
         department: data.ward || data.department,
+        shift: data.shift,
         status: data.status,
       }),
     });
@@ -180,6 +184,11 @@ export const api = {
     return handleResponse(res);
   },
 
+  async getPatientProfile() {
+    const res = await fetch(`${BASE_URL}/patients/profile`, { headers: getHeaders() });
+    return handleResponse(res);
+  },
+
   async createAppointment(data) {
     const res = await fetch(`${BASE_URL}/appointments`, {
       method: 'POST',
@@ -191,6 +200,11 @@ export const api = {
         description: data.description || '',
       }),
     });
+    return handleResponse(res);
+  },
+
+  async getAppointmentAvailability(doctorId, date) {
+    const res = await fetch(`${BASE_URL}/appointments/availability?doctor_id=${encodeURIComponent(doctorId)}&date=${encodeURIComponent(date)}`, { headers: getHeaders() });
     return handleResponse(res);
   },
 
@@ -223,11 +237,11 @@ export const api = {
     return handleResponse(res);
   },
 
-  async addDoctorReview(doctorId, rating, comment) {
+  async addDoctorReview(doctorId, rating, comment, appointmentId) {
     const res = await fetch(`${BASE_URL}/doctors/${doctorId}/reviews`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ rating: parseFloat(rating), comment }),
+      body: JSON.stringify({ rating: parseFloat(rating), comment, appointment_id: appointmentId }),
     });
     return handleResponse(res);
   },
@@ -252,6 +266,14 @@ export const api = {
 
   async getNotifications() {
     const res = await fetch(`${BASE_URL}/notifications`, { headers: getHeaders() });
+    return handleResponse(res);
+  },
+
+  async markNotificationRead(id) {
+    const res = await fetch(`${BASE_URL}/notifications/${id}/read`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+    });
     return handleResponse(res);
   },
 };
